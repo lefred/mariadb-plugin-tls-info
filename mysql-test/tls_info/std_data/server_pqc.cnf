@@ -1,0 +1,12 @@
+# For a server that accepts all ML-KEM based groups. Groups with "?"
+# are ignored if unknown (OpenSSL 3.3 and later)
+openssl_conf = init
+
+[init]
+ssl_conf = ssl
+
+[ssl]
+system_default = tls
+
+[tls]
+Groups = ?MLKEM768:?SecP384r1MLKEM1024:?SecP256r1MLKEM768:X25519

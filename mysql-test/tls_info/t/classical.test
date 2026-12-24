@@ -1,0 +1,19 @@
+#
+# TLS 1.3 with a classical group, with and without a client certificate
+#
+--source ../include/have_openssl_client.inc
+
+--let $tls_version= TLSv1.3
+--let $tls_groups= X25519
+--let $tls_need= Needs TLSv1.3 with X25519
+--let $tls_query= SELECT tls_version, tls_group, key_exchange_type, is_pqc FROM information_schema.tls_connections WHERE connection_id = CONNECTION_ID(); SHOW STATUS LIKE 'Tls_info_%'
+--source ../include/tls_client.inc
+
+--let $tls_groups= P-256
+--source ../include/tls_client.inc
+
+--echo # The client proves its identity by a signature
+--let $tls_groups= X25519
+--let $tls_options= --ssl-cert=$MYSQL_TEST_DIR/std_data/client-cert.pem --ssl-key=$MYSQL_TEST_DIR/std_data/client-key.pem
+--let $tls_query= SELECT client_cert_key_type, signature_algorithm, server_cert_key_type, server_cert_key_bits FROM information_schema.tls_connections WHERE connection_id = CONNECTION_ID()
+--source ../include/tls_client.inc

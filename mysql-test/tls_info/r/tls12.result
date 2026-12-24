@@ -1,0 +1,29 @@
++-------------+-----------+-------------------+--------+
+| tls_version | tls_group | key_exchange_type | is_pqc |
++-------------+-----------+-------------------+--------+
+| TLSv1.2     | secp256r1 | CLASSICAL         | NO     |
++-------------+-----------+-------------------+--------+
++------------------------------+-----------+
+| Variable_name                | Value     |
++------------------------------+-----------+
+| Tls_info_group               | secp256r1 |
+| Tls_info_key_exchange_type   | CLASSICAL |
+| Tls_info_pqc                 | NO        |
+| Tls_info_session_reused      | NO        |
+| Tls_info_signature_algorithm |           |
++------------------------------+-----------+
+# Static RSA: there is no group at all
++-------------+-----------+-------------------+--------+
+| tls_version | tls_group | key_exchange_type | is_pqc |
++-------------+-----------+-------------------+--------+
+| TLSv1.2     | NULL      | CLASSICAL         | NO     |
++-------------+-----------+-------------------+--------+
++------------------------------+-----------+
+| Variable_name                | Value     |
++------------------------------+-----------+
+| Tls_info_group               |           |
+| Tls_info_key_exchange_type   | CLASSICAL |
+| Tls_info_pqc                 | NO        |
+| Tls_info_session_reused      | NO        |
+| Tls_info_signature_algorithm |           |
++------------------------------+-----------+

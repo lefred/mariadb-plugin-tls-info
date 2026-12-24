@@ -1,0 +1,4 @@
+full handshake: TLSv1.3 reused= NO signature= NULL 1
+resumed: TLSv1.3 reused= YES signature= NULL 1
+full handshake: TLSv1.2 reused= NO signature= NULL 1
+resumed: TLSv1.2 reused= YES signature= NULL 1

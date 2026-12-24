@@ -1,0 +1,84 @@
+CREATE USER u1@'127.0.0.1', u2@'127.0.0.1', adm@'127.0.0.1';
+CREATE USER u1@'localhost';
+GRANT PROCESS ON *.* TO adm@'127.0.0.1';
+GRANT SELECT ON test.* TO u1@'127.0.0.1', u2@'127.0.0.1';
+connect  u1a,127.0.0.1,u1,,*NO-ONE*,$MASTER_MYPORT,,SSL;
+connect  u1b,127.0.0.1,u1,,*NO-ONE*,$MASTER_MYPORT,,SSL;
+connect  u2,127.0.0.1,u2,,*NO-ONE*,$MASTER_MYPORT,,SSL;
+connect  adm,127.0.0.1,adm,,*NO-ONE*,$MASTER_MYPORT,,SSL;
+# With PROCESS: everybody
+connection adm;
+SELECT user, COUNT(*) FROM information_schema.tls_connections GROUP BY user ORDER BY user;
+user	COUNT(*)
+adm	1
+u1	2
+u2	1
+SELECT COUNT(*) AS missing_in_processlist FROM information_schema.tls_connections WHERE connection_id NOT IN (SELECT id FROM information_schema.processlist);
+missing_in_processlist
+0
+# Without: one's own account
+connection u1a;
+SELECT user, COUNT(*) FROM information_schema.tls_connections GROUP BY user ORDER BY user;
+user	COUNT(*)
+u1	2
+SELECT COUNT(*) AS missing_in_processlist FROM information_schema.tls_connections WHERE connection_id NOT IN (SELECT id FROM information_schema.processlist);
+missing_in_processlist
+0
+connection u2;
+SELECT user, COUNT(*) FROM information_schema.tls_connections GROUP BY user ORDER BY user;
+user	COUNT(*)
+u2	1
+SELECT COUNT(*) AS missing_in_processlist FROM information_schema.tls_connections WHERE connection_id NOT IN (SELECT id FROM information_schema.processlist);
+missing_in_processlist
+0
+# Same user name, other host: another account
+connect  u1local,localhost,u1,,*NO-ONE*;
+SELECT user, COUNT(*) FROM information_schema.tls_connections GROUP BY user ORDER BY user;
+user	COUNT(*)
+u1	2
+SELECT COUNT(*) AS missing_in_processlist FROM information_schema.tls_connections WHERE connection_id NOT IN (SELECT id FROM information_schema.processlist);
+missing_in_processlist
+0
+# In a stored routine the privileges of the definer apply
+connection default;
+CREATE DATABASE db1;
+CREATE DEFINER=adm@'127.0.0.1' PROCEDURE db1.p1() SQL SECURITY DEFINER
+SELECT user, COUNT(*) FROM information_schema.tls_connections
+GROUP BY user ORDER BY user;
+CREATE DEFINER=adm@'127.0.0.1' PROCEDURE db1.p2() SQL SECURITY INVOKER
+SELECT user, COUNT(*) FROM information_schema.tls_connections
+GROUP BY user ORDER BY user;
+GRANT EXECUTE ON db1.* TO u2@'127.0.0.1', adm@'127.0.0.1';
+connection u2;
+CALL db1.p1();
+user	COUNT(*)
+adm	1
+u1	2
+u2	1
+CALL db1.p2();
+user	COUNT(*)
+u2	1
+# COM_CHANGE_USER
+# adm
+SELECT user, COUNT(*) FROM information_schema.tls_connections GROUP BY user ORDER BY user;
+user	COUNT(*)
+adm	2
+u1	2
+# u1
+SELECT user, COUNT(*) FROM information_schema.tls_connections GROUP BY user ORDER BY user;
+user	COUNT(*)
+u1	3
+# ... as seen by others
+connection adm;
+SELECT user, COUNT(*) FROM information_schema.tls_connections GROUP BY user ORDER BY user;
+user	COUNT(*)
+adm	1
+u1	3
+connection default;
+disconnect u1a;
+disconnect u1b;
+disconnect u1local;
+disconnect u2;
+disconnect adm;
+DROP DATABASE db1;
+DROP USER u1@'127.0.0.1', u2@'127.0.0.1', adm@'127.0.0.1', u1@'localhost';

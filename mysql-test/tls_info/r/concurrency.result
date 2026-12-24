@@ -1,0 +1,17 @@
+CREATE USER u1@'127.0.0.1';
+GRANT SELECT ON test.* TO u1@'127.0.0.1';
+# In the background: clients that reconnect all the time, others that
+# read the table, and others that do both
+# Meanwhile, connections are being killed
+# Output of the clients:
+finished
+# All of them have been seen by the server
+SELECT variable_value > 3 * RECONNECTS FROM information_schema.global_status
+WHERE variable_name = 'Connections';
+variable_value > 3 * RECONNECTS
+1
+# Nothing is left in the end
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+0
+DROP USER u1@'127.0.0.1';

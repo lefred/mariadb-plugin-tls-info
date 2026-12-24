@@ -1,0 +1,139 @@
+# The plugins
+SELECT plugin_name, plugin_status, plugin_type, plugin_version,
+plugin_license, plugin_maturity
+FROM information_schema.plugins
+WHERE plugin_name IN ('TLS_INFO', 'TLS_CONNECTIONS') ORDER BY plugin_name;
+plugin_name	plugin_status	plugin_type	plugin_version	plugin_license	plugin_maturity
+TLS_CONNECTIONS	ACTIVE	INFORMATION SCHEMA	1.0	GPL	Beta
+TLS_INFO	ACTIVE	AUDIT	1.0	GPL	Beta
+SELECT column_name, column_type, is_nullable FROM information_schema.columns
+WHERE table_schema='information_schema' AND table_name='TLS_CONNECTIONS'
+  ORDER BY ordinal_position;
+column_name	column_type	is_nullable
+CONNECTION_ID	bigint(21) unsigned	NO
+USER	varchar(128)	NO
+HOST	varchar(255)	NO
+TLS_VERSION	varchar(16)	YES
+TLS_CIPHER	varchar(64)	YES
+TLS_GROUP	varchar(64)	YES
+KEY_EXCHANGE_TYPE	varchar(16)	NO
+IS_PQC	varchar(3)	YES
+SIGNATURE_ALGORITHM	varchar(64)	YES
+SERVER_CERT_KEY_TYPE	varchar(32)	YES
+SERVER_CERT_KEY_BITS	int(11) unsigned	YES
+CLIENT_CERT_KEY_TYPE	varchar(32)	YES
+SESSION_REUSED	varchar(3)	NO
+TLS_LIBRARY	varchar(128)	NO
+CREATE USER u1@'127.0.0.1', u2@'127.0.0.1';
+# Unencrypted TCP and Unix socket connections are not included
+connect  plain,127.0.0.1,u1,,*NO-ONE*,$MASTER_MYPORT,,NOSSL;
+SHOW STATUS LIKE 'Ssl_version';
+Variable_name	Value
+Ssl_version	
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+0
+SHOW STATUS LIKE 'Tls\_info\_%';
+Variable_name	Value
+Tls_info_group	
+Tls_info_key_exchange_type	
+Tls_info_pqc	
+Tls_info_session_reused	
+Tls_info_signature_algorithm	
+connection default;
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+0
+# A TLS connection, as seen by itself
+connect  tls,127.0.0.1,u1,,*NO-ONE*,$MASTER_MYPORT,,SSL;
+SELECT connection_id = CONNECTION_ID() AS id, user, host,
+tls_version = (SELECT variable_value FROM information_schema.session_status
+WHERE variable_name = 'Ssl_version') AS version,
+tls_cipher = (SELECT variable_value FROM information_schema.session_status
+WHERE variable_name = 'Ssl_cipher') AS cipher,
+server_cert_key_type, server_cert_key_bits,
+client_cert_key_type, session_reused,
+tls_library = @@version_ssl_library AS library
+FROM information_schema.tls_connections;
+id	user	host	version	cipher	server_cert_key_type	server_cert_key_bits	client_cert_key_type	session_reused	library
+1	u1	localhost	1	1	RSA	4096	RSA	NO	1
+# The type, the group and IS_PQC are consistent
+SELECT CASE key_exchange_type
+WHEN 'CLASSICAL'  THEN is_pqc = 'NO'
+         WHEN 'HYBRID_PQC' THEN is_pqc = 'YES' AND tls_group IS NOT NULL
+WHEN 'PURE_PQC'   THEN is_pqc = 'YES' AND tls_group IS NOT NULL
+WHEN 'UNKNOWN'    THEN is_pqc IS NULL
+END AS consistent
+FROM information_schema.tls_connections;
+consistent
+1
+# The status variables say the same
+SELECT COUNT(*) FROM information_schema.session_status
+WHERE variable_name LIKE 'Tls\_info\_%';
+COUNT(*)
+5
+SELECT (SELECT variable_value FROM information_schema.session_status
+WHERE variable_name = 'Tls_info_group') = IFNULL(tls_group, '')
+AS same_group,
+(SELECT variable_value FROM information_schema.session_status
+WHERE variable_name = 'Tls_info_key_exchange_type') = key_exchange_type
+AS same_type,
+(SELECT variable_value FROM information_schema.session_status
+WHERE variable_name = 'Tls_info_pqc') = IFNULL(is_pqc, 'UNKNOWN')
+AS same_pqc,
+(SELECT variable_value FROM information_schema.session_status
+WHERE variable_name = 'Tls_info_signature_algorithm') =
+IFNULL(signature_algorithm, '') AS same_signature,
+(SELECT variable_value FROM information_schema.session_status
+WHERE variable_name = 'Tls_info_session_reused') = session_reused
+AS same_reused
+FROM information_schema.tls_connections;
+same_group	same_type	same_pqc	same_signature	same_reused
+1	1	1	1	1
+# ... and by another connection
+connection default;
+SELECT connection_id, user, host FROM information_schema.tls_connections;
+connection_id	user	host
+TLS_ID	u1	localhost
+SELECT COUNT(*) FROM information_schema.tls_connections t
+JOIN information_schema.processlist p ON t.connection_id = p.id
+WHERE t.user = p.user;
+COUNT(*)
+1
+# Several connections
+connect  tls2,127.0.0.1,u2,,*NO-ONE*,$MASTER_MYPORT,,SSL;
+connect  tls3,127.0.0.1,u2,,*NO-ONE*,$MASTER_MYPORT,,SSL;
+connection default;
+SELECT user, COUNT(*), COUNT(DISTINCT connection_id)
+FROM information_schema.tls_connections GROUP BY user ORDER BY user;
+user	COUNT(*)	COUNT(DISTINCT connection_id)
+u1	1	1
+u2	2	2
+# The queries of the documentation
+SELECT * FROM information_schema.TLS_CONNECTIONS;
+SELECT TLS_GROUP, IS_PQC, COUNT(*) AS CONNECTIONS
+FROM information_schema.TLS_CONNECTIONS
+GROUP BY TLS_GROUP, IS_PQC ORDER BY CONNECTIONS DESC;
+SELECT COUNT(*) AS TLS_CONNECTIONS, COUNT(IS_PQC) AS CLASSIFIED_CONNECTIONS,
+SUM(IS_PQC = 'YES') AS PQC_CONNECTIONS,
+ROUND(100.0 * SUM(IS_PQC = 'YES') / NULLIF(COUNT(IS_PQC), 0), 2)
+AS PQC_PERCENTAGE
+FROM information_schema.TLS_CONNECTIONS;
+# A disconnected, or killed, connection disappears
+disconnect tls3;
+KILL CONNECTION TLS_ID;
+SELECT user FROM information_schema.tls_connections;
+user
+u2
+# A failed login leaves no trace
+connect(127.0.0.1,u1,wrong,,MASTER_PORT,MASTER_SOCKET);
+connect  bad,127.0.0.1,u1,wrong,*NO-ONE*,$MASTER_MYPORT,,SSL;
+ERROR 28000: Access denied for user 'u1'@'localhost' (using password: YES)
+connection default;
+SELECT user FROM information_schema.tls_connections;
+user
+u2
+disconnect plain;
+disconnect tls;
+disconnect tls2;
+DROP USER u1@'127.0.0.1', u2@'127.0.0.1';

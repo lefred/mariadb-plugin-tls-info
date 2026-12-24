@@ -1,0 +1,42 @@
++-------------+-----------+-------------------+--------+
+| tls_version | tls_group | key_exchange_type | is_pqc |
++-------------+-----------+-------------------+--------+
+| TLSv1.3     | MLKEM768  | PURE_PQC          | YES    |
++-------------+-----------+-------------------+--------+
++------------------------------+----------+
+| Variable_name                | Value    |
++------------------------------+----------+
+| Tls_info_group               | MLKEM768 |
+| Tls_info_key_exchange_type   | PURE_PQC |
+| Tls_info_pqc                 | YES      |
+| Tls_info_session_reused      | NO       |
+| Tls_info_signature_algorithm |          |
++------------------------------+----------+
++-------------+--------------------+-------------------+--------+
+| tls_version | tls_group          | key_exchange_type | is_pqc |
++-------------+--------------------+-------------------+--------+
+| TLSv1.3     | SecP384r1MLKEM1024 | HYBRID_PQC        | YES    |
++-------------+--------------------+-------------------+--------+
++------------------------------+--------------------+
+| Variable_name                | Value              |
++------------------------------+--------------------+
+| Tls_info_group               | SecP384r1MLKEM1024 |
+| Tls_info_key_exchange_type   | HYBRID_PQC         |
+| Tls_info_pqc                 | YES                |
+| Tls_info_session_reused      | NO                 |
+| Tls_info_signature_algorithm |                    |
++------------------------------+--------------------+
++-------------+-------------------+-------------------+--------+
+| tls_version | tls_group         | key_exchange_type | is_pqc |
++-------------+-------------------+-------------------+--------+
+| TLSv1.3     | SecP256r1MLKEM768 | HYBRID_PQC        | YES    |
++-------------+-------------------+-------------------+--------+
++------------------------------+-------------------+
+| Variable_name                | Value             |
++------------------------------+-------------------+
+| Tls_info_group               | SecP256r1MLKEM768 |
+| Tls_info_key_exchange_type   | HYBRID_PQC        |
+| Tls_info_pqc                 | YES               |
+| Tls_info_session_reused      | NO                |
+| Tls_info_signature_algorithm |                   |
++------------------------------+-------------------+

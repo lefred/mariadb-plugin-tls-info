@@ -1,0 +1,23 @@
+#
+# performance_schema.status_by_thread evaluates the status variables on behalf
+# of other connections. It must not look into their SSL objects.
+#
+--source include/have_perfschema.inc
+--source include/have_ssl_communication.inc
+
+connect (tls,127.0.0.1,root,,*NO-ONE*,$MASTER_MYPORT,,SSL);
+--let $id= `SELECT CONNECTION_ID()`
+connect (plain,127.0.0.1,root,,*NO-ONE*,$MASTER_MYPORT,,NOSSL);
+--let $plain_id= `SELECT CONNECTION_ID()`
+connection default;
+--replace_result $id TLS $plain_id PLAIN
+eval SELECT t.processlist_id, s.variable_name,
+       s.variable_value = IFNULL(c.key_exchange_type, '') AS same
+  FROM performance_schema.status_by_thread s
+  JOIN performance_schema.threads t USING (thread_id)
+  LEFT JOIN information_schema.tls_connections c
+    ON c.connection_id = t.processlist_id
+  WHERE s.variable_name = 'Tls_info_key_exchange_type'
+    AND t.processlist_id IN ($id, $plain_id) ORDER BY t.processlist_id;
+disconnect tls;
+disconnect plain;

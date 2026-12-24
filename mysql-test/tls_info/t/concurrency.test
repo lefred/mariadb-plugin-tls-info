@@ -1,0 +1,60 @@
+#
+# Connections come and go while the table is being read
+#
+--source include/not_windows.inc
+--source include/have_ssl_communication.inc
+
+CREATE USER u1@'127.0.0.1';
+GRANT SELECT ON test.* TO u1@'127.0.0.1';
+--let $slap= $MYSQL_SLAP --silent --host=127.0.0.1 --port=$MASTER_MYPORT --protocol=tcp --ssl --create-schema=test --no-drop
+# Handshakes are much slower with wolfSSL
+--let $reconnects= `SELECT IF(@@version_ssl_library LIKE 'OpenSSL%', 1200, 200)`
+--let $kills= `SELECT $reconnects DIV 12`
+--let $log= $MYSQLTEST_VARDIR/tmp/tls_info_slap
+
+--echo # In the background: clients that reconnect all the time, others that
+--echo # read the table, and others that do both
+--let $connects= $slap --user=u1 --concurrency=8 --number-of-queries=$reconnects --iterations=2 --detach=1 --query="SELECT 1"
+--let $reads= $slap --user=root --concurrency=4 --number-of-queries=2000 --query="SELECT * FROM information_schema.tls_connections"
+--let $both= $slap --user=root --concurrency=4 --number-of-queries=$reconnects --detach=1 --query="SELECT COUNT(*) FROM information_schema.tls_connections"
+--exec ( $connects & $reads & $both & wait; echo finished ) > $log.tmp 2>&1 && mv $log.tmp $log.log &
+
+--echo # Meanwhile, connections are being killed
+--disable_query_log
+--disable_result_log
+--disable_connect_log
+--let $i= $kills
+while ($i)
+{
+  connect (k,127.0.0.1,u1,,test,$MASTER_MYPORT,,SSL);
+  --let $id= `SELECT CONNECTION_ID()`
+  connection default;
+  eval KILL CONNECTION $id;
+  SELECT * FROM information_schema.tls_connections;
+  disconnect k;
+  --dec $i
+}
+--enable_connect_log
+--enable_result_log
+--enable_query_log
+
+--let $wait_timeout= 100
+perl;
+  my $log= "$ENV{MYSQLTEST_VARDIR}/tmp/tls_info_slap.log";
+  for (1 .. 3000) { last if -e $log; select(undef, undef, undef, 0.1); }
+EOF
+--echo # Output of the clients:
+--cat_file $log.log
+--remove_file $log.log
+
+--echo # All of them have been seen by the server
+--replace_result $reconnects RECONNECTS
+eval SELECT variable_value > 3 * $reconnects FROM information_schema.global_status
+  WHERE variable_name = 'Connections';
+
+--echo # Nothing is left in the end
+--let $wait_condition= SELECT COUNT(*) = 0 FROM information_schema.processlist WHERE host LIKE '127.0.0.1%' OR user = 'u1'
+--source include/wait_condition.inc
+SELECT COUNT(*) FROM information_schema.tls_connections;
+
+DROP USER u1@'127.0.0.1';

@@ -1,0 +1,122 @@
+#
+# INSTALL and UNINSTALL at run time, with connections around
+#
+--source include/have_ssl_communication.inc
+--let $q= SELECT COUNT(*) FROM information_schema.tls_connections
+
+--echo # Uninstall what the command line has loaded
+--replace_regex /\.dll/.so/
+eval UNINSTALL SONAME '$TLS_INFO_SO';
+--error ER_UNKNOWN_TABLE
+eval $q;
+SHOW STATUS LIKE 'Tls\_info\_%';
+--source ../include/wait_collector_gone.inc
+
+--echo # A connection made before the installation ...
+connect (before,127.0.0.1,root,,*NO-ONE*,$MASTER_MYPORT,,SSL);
+SELECT 1;
+connection default;
+--replace_regex /\.dll/.so/
+eval INSTALL SONAME '$TLS_INFO_SO';
+connect (after,127.0.0.1,root,,*NO-ONE*,$MASTER_MYPORT,,SSL);
+connection default;
+--echo # ... is unknown,
+eval $q;
+--echo # until it examines itself
+connection before;
+SELECT variable_value <> '' FROM information_schema.session_status
+  WHERE variable_name = 'Tls_info_key_exchange_type';
+connection default;
+eval $q;
+connection before;
+eval $q;
+connection default;
+eval $q;
+disconnect before;
+--let $wait_condition= SELECT COUNT(*) = 1 FROM information_schema.tls_connections
+--source include/wait_condition.inc
+
+--echo # The table alone. The collector goes on without it
+UNINSTALL PLUGIN TLS_CONNECTIONS;
+connect (nobody,127.0.0.1,root,,*NO-ONE*,$MASTER_MYPORT,,SSL);
+SHOW STATUS LIKE 'Tls\_info\_group';
+disconnect nobody;
+connection default;
+--replace_regex /\.dll/.so/
+eval INSTALL PLUGIN TLS_CONNECTIONS SONAME '$TLS_INFO_SO';
+connection after;
+eval $q;
+
+--echo # The collector alone. No row stays when its connection is gone.
+connection default;
+--disable_warnings
+UNINSTALL PLUGIN TLS_INFO;
+--enable_warnings
+connection after;
+SELECT 1;
+eval $q;
+disconnect after;
+connection default;
+--let $wait_condition= SELECT COUNT(*) = 0 FROM information_schema.processlist WHERE host LIKE '127.0.0.1%'
+--source include/wait_condition.inc
+eval $q;
+
+UNINSTALL PLUGIN TLS_CONNECTIONS;
+--source ../include/wait_collector_gone.inc
+
+--echo # An idle connection that was seen by the collector still refers to it,
+--echo # until it executes something. If the library is installed again before
+--echo # that, the server only installs the table.
+--replace_regex /\.dll/.so/
+eval INSTALL SONAME '$TLS_INFO_SO';
+connect (idle,127.0.0.1,root,,*NO-ONE*,$MASTER_MYPORT,,SSL);
+connection default;
+--replace_regex /\.dll/.so/
+eval UNINSTALL SONAME '$TLS_INFO_SO';
+SELECT plugin_name, plugin_status FROM information_schema.plugins
+  WHERE plugin_name LIKE 'TLS%';
+--replace_regex /\.dll/.so/
+eval INSTALL SONAME '$TLS_INFO_SO';
+SELECT plugin_name, plugin_status FROM information_schema.plugins
+  WHERE plugin_name LIKE 'TLS%';
+eval $q;
+connection idle;
+SELECT 1;
+disconnect idle;
+connection default;
+--source ../include/wait_collector_gone.inc
+--replace_regex /\.dll/.so/
+eval INSTALL SONAME '$TLS_INFO_SO';
+eval $q;
+--disable_warnings
+--replace_regex /\.dll/.so/
+eval UNINSTALL SONAME '$TLS_INFO_SO';
+--enable_warnings
+
+--echo # Repeatedly
+--let $i= 5
+--disable_query_log
+--disable_warnings
+while ($i)
+{
+  --source ../include/wait_collector_gone.inc
+  eval INSTALL SONAME '$TLS_INFO_SO';
+  --disable_connect_log
+  connect (c$i,127.0.0.1,root,,*NO-ONE*,$MASTER_MYPORT,,SSL);
+  if (`SELECT COUNT(*) <> 1 FROM information_schema.tls_connections`)
+  {
+    --die unexpected number of connections
+  }
+  disconnect c$i;
+  connection default;
+  --let $wait_condition= SELECT COUNT(*) = 0 FROM information_schema.processlist WHERE host LIKE '127.0.0.1%'
+  --source include/wait_condition.inc
+  eval UNINSTALL SONAME '$TLS_INFO_SO';
+  --dec $i
+}
+--enable_warnings
+--enable_query_log
+--source ../include/wait_collector_gone.inc
+SELECT COUNT(*) FROM information_schema.plugins WHERE plugin_name LIKE 'TLS%';
+
+--source include/restart_mysqld.inc

@@ -1,0 +1,4 @@
+!include include/default_my.cnf
+
+[ENV]
+OPENSSL_CONF= @ENV.TLS_INFO_STD_DATA/server_pqc.cnf

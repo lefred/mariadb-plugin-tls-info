@@ -1,0 +1,14 @@
++-------------+----------------+-------------------+--------+
+| tls_version | tls_group      | key_exchange_type | is_pqc |
++-------------+----------------+-------------------+--------+
+| TLSv1.3     | X25519MLKEM768 | HYBRID_PQC        | YES    |
++-------------+----------------+-------------------+--------+
++------------------------------+----------------+
+| Variable_name                | Value          |
++------------------------------+----------------+
+| Tls_info_group               | X25519MLKEM768 |
+| Tls_info_key_exchange_type   | HYBRID_PQC     |
+| Tls_info_pqc                 | YES            |
+| Tls_info_session_reused      | NO             |
+| Tls_info_signature_algorithm |                |
++------------------------------+----------------+

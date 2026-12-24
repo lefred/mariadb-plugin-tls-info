@@ -1,0 +1,123 @@
+# Uninstall what the command line has loaded
+UNINSTALL SONAME 'tls_info.so';
+Warnings:
+Warning	1620	Plugin is busy and will be uninstalled on shutdown
+SELECT COUNT(*) FROM information_schema.tls_connections;
+ERROR 42S02: Unknown table 'tls_connections' in information_schema
+SHOW STATUS LIKE 'Tls\_info\_%';
+Variable_name	Value
+# A connection made before the installation ...
+connect  before,127.0.0.1,root,,*NO-ONE*,$MASTER_MYPORT,,SSL;
+SELECT 1;
+1
+1
+connection default;
+INSTALL SONAME 'tls_info.so';
+connect  after,127.0.0.1,root,,*NO-ONE*,$MASTER_MYPORT,,SSL;
+connection default;
+# ... is unknown,
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+1
+# until it examines itself
+connection before;
+SELECT variable_value <> '' FROM information_schema.session_status
+WHERE variable_name = 'Tls_info_key_exchange_type';
+variable_value <> ''
+1
+connection default;
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+1
+connection before;
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+2
+connection default;
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+2
+disconnect before;
+# The table alone. The collector goes on without it
+UNINSTALL PLUGIN TLS_CONNECTIONS;
+connect  nobody,127.0.0.1,root,,*NO-ONE*,$MASTER_MYPORT,,SSL;
+SHOW STATUS LIKE 'Tls\_info\_group';
+Variable_name	Value
+Tls_info_group	
+disconnect nobody;
+connection default;
+INSTALL PLUGIN TLS_CONNECTIONS SONAME 'tls_info.so';
+connection after;
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+1
+# The collector alone. No row stays when its connection is gone.
+connection default;
+UNINSTALL PLUGIN TLS_INFO;
+connection after;
+SELECT 1;
+1
+1
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+1
+Warnings:
+Warning	1524	Plugin 'TLS_INFO' is not active, new connections are missing from TLS_CONNECTIONS
+disconnect after;
+connection default;
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+0
+Warnings:
+Warning	1524	Plugin 'TLS_INFO' is not active, new connections are missing from TLS_CONNECTIONS
+UNINSTALL PLUGIN TLS_CONNECTIONS;
+# An idle connection that was seen by the collector still refers to it,
+# until it executes something. If the library is installed again before
+# that, the server only installs the table.
+INSTALL SONAME 'tls_info.so';
+connect  idle,127.0.0.1,root,,*NO-ONE*,$MASTER_MYPORT,,SSL;
+connection default;
+UNINSTALL SONAME 'tls_info.so';
+Warnings:
+Warning	1620	Plugin is busy and will be uninstalled on shutdown
+SELECT plugin_name, plugin_status FROM information_schema.plugins
+WHERE plugin_name LIKE 'TLS%';
+plugin_name	plugin_status
+TLS_INFO	DELETED
+INSTALL SONAME 'tls_info.so';
+SELECT plugin_name, plugin_status FROM information_schema.plugins
+WHERE plugin_name LIKE 'TLS%';
+plugin_name	plugin_status
+TLS_CONNECTIONS	ACTIVE
+TLS_INFO	DELETED
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+0
+Warnings:
+Warning	1524	Plugin 'TLS_INFO' is not active, new connections are missing from TLS_CONNECTIONS
+connection idle;
+SELECT 1;
+1
+1
+disconnect idle;
+connection default;
+INSTALL SONAME 'tls_info.so';
+SELECT COUNT(*) FROM information_schema.tls_connections;
+COUNT(*)
+0
+UNINSTALL SONAME 'tls_info.so';
+# Repeatedly
+INSTALL SONAME 'tls_info.so';
+UNINSTALL SONAME 'tls_info.so';
+INSTALL SONAME 'tls_info.so';
+UNINSTALL SONAME 'tls_info.so';
+INSTALL SONAME 'tls_info.so';
+UNINSTALL SONAME 'tls_info.so';
+INSTALL SONAME 'tls_info.so';
+UNINSTALL SONAME 'tls_info.so';
+INSTALL SONAME 'tls_info.so';
+UNINSTALL SONAME 'tls_info.so';
+SELECT COUNT(*) FROM information_schema.plugins WHERE plugin_name LIKE 'TLS%';
+COUNT(*)
+0
+# restart

@@ -1,0 +1,10 @@
+#
+# TLS 1.3 with hybrid post-quantum groups. Needs OpenSSL 3.5 on both sides.
+#
+--source ../include/have_pqc.inc
+
+--let $tls_version= TLSv1.3
+--let $tls_groups= X25519MLKEM768
+--let $tls_need= Needs X25519MLKEM768 (OpenSSL 3.5)
+--let $tls_query= SELECT tls_version, tls_group, key_exchange_type, is_pqc FROM information_schema.tls_connections WHERE connection_id = CONNECTION_ID(); SHOW STATUS LIKE 'Tls_info_%'
+--source ../include/tls_client.inc

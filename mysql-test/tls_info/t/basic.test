@@ -1,0 +1,129 @@
+#
+# Which connections are in the table, and what it says about them. Nothing
+# here depends on the TLS library or on its version.
+#
+--source include/have_ssl_communication.inc
+
+--echo # The plugins
+
+SELECT plugin_name, plugin_status, plugin_type, plugin_version,
+       plugin_license, plugin_maturity
+  FROM information_schema.plugins
+  WHERE plugin_name IN ('TLS_INFO', 'TLS_CONNECTIONS') ORDER BY plugin_name;
+
+SELECT column_name, column_type, is_nullable FROM information_schema.columns
+  WHERE table_schema='information_schema' AND table_name='TLS_CONNECTIONS'
+  ORDER BY ordinal_position;
+
+--let $wait_condition= SELECT COUNT(*) = 0 FROM information_schema.tls_connections
+CREATE USER u1@'127.0.0.1', u2@'127.0.0.1';
+
+--echo # Unencrypted TCP and Unix socket connections are not included
+
+connect (plain,127.0.0.1,u1,,*NO-ONE*,$MASTER_MYPORT,,NOSSL);
+SHOW STATUS LIKE 'Ssl_version';
+SELECT COUNT(*) FROM information_schema.tls_connections;
+SHOW STATUS LIKE 'Tls\_info\_%';
+
+connection default;
+SELECT COUNT(*) FROM information_schema.tls_connections;
+
+--echo # A TLS connection, as seen by itself
+
+connect (tls,127.0.0.1,u1,,*NO-ONE*,$MASTER_MYPORT,,SSL);
+--let $tls_id= `SELECT CONNECTION_ID()`
+SELECT connection_id = CONNECTION_ID() AS id, user, host,
+       tls_version = (SELECT variable_value FROM information_schema.session_status
+                      WHERE variable_name = 'Ssl_version') AS version,
+       tls_cipher = (SELECT variable_value FROM information_schema.session_status
+                     WHERE variable_name = 'Ssl_cipher') AS cipher,
+       server_cert_key_type, server_cert_key_bits,
+       client_cert_key_type, session_reused,
+       tls_library = @@version_ssl_library AS library
+  FROM information_schema.tls_connections;
+
+--echo # The type, the group and IS_PQC are consistent
+
+SELECT CASE key_exchange_type
+         WHEN 'CLASSICAL'  THEN is_pqc = 'NO'
+         WHEN 'HYBRID_PQC' THEN is_pqc = 'YES' AND tls_group IS NOT NULL
+         WHEN 'PURE_PQC'   THEN is_pqc = 'YES' AND tls_group IS NOT NULL
+         WHEN 'UNKNOWN'    THEN is_pqc IS NULL
+       END AS consistent
+  FROM information_schema.tls_connections;
+
+--echo # The status variables say the same
+
+SELECT COUNT(*) FROM information_schema.session_status
+  WHERE variable_name LIKE 'Tls\_info\_%';
+SELECT (SELECT variable_value FROM information_schema.session_status
+        WHERE variable_name = 'Tls_info_group') = IFNULL(tls_group, '')
+         AS same_group,
+       (SELECT variable_value FROM information_schema.session_status
+        WHERE variable_name = 'Tls_info_key_exchange_type') = key_exchange_type
+         AS same_type,
+       (SELECT variable_value FROM information_schema.session_status
+        WHERE variable_name = 'Tls_info_pqc') = IFNULL(is_pqc, 'UNKNOWN')
+         AS same_pqc,
+       (SELECT variable_value FROM information_schema.session_status
+        WHERE variable_name = 'Tls_info_signature_algorithm') =
+         IFNULL(signature_algorithm, '') AS same_signature,
+       (SELECT variable_value FROM information_schema.session_status
+        WHERE variable_name = 'Tls_info_session_reused') = session_reused
+         AS same_reused
+  FROM information_schema.tls_connections;
+
+--echo # ... and by another connection
+
+connection default;
+--replace_result $tls_id TLS_ID
+SELECT connection_id, user, host FROM information_schema.tls_connections;
+SELECT COUNT(*) FROM information_schema.tls_connections t
+  JOIN information_schema.processlist p ON t.connection_id = p.id
+  WHERE t.user = p.user;
+
+--echo # Several connections
+
+connect (tls2,127.0.0.1,u2,,*NO-ONE*,$MASTER_MYPORT,,SSL);
+connect (tls3,127.0.0.1,u2,,*NO-ONE*,$MASTER_MYPORT,,SSL);
+connection default;
+SELECT user, COUNT(*), COUNT(DISTINCT connection_id)
+  FROM information_schema.tls_connections GROUP BY user ORDER BY user;
+
+--echo # The queries of the documentation
+
+--disable_result_log
+SELECT * FROM information_schema.TLS_CONNECTIONS;
+SELECT TLS_GROUP, IS_PQC, COUNT(*) AS CONNECTIONS
+  FROM information_schema.TLS_CONNECTIONS
+  GROUP BY TLS_GROUP, IS_PQC ORDER BY CONNECTIONS DESC;
+SELECT COUNT(*) AS TLS_CONNECTIONS, COUNT(IS_PQC) AS CLASSIFIED_CONNECTIONS,
+       SUM(IS_PQC = 'YES') AS PQC_CONNECTIONS,
+       ROUND(100.0 * SUM(IS_PQC = 'YES') / NULLIF(COUNT(IS_PQC), 0), 2)
+         AS PQC_PERCENTAGE
+  FROM information_schema.TLS_CONNECTIONS;
+--enable_result_log
+
+--echo # A disconnected, or killed, connection disappears
+
+disconnect tls3;
+--let $wait_condition= SELECT COUNT(*) = 2 FROM information_schema.tls_connections
+--source include/wait_condition.inc
+--replace_result $tls_id TLS_ID
+eval KILL CONNECTION $tls_id;
+--let $wait_condition= SELECT COUNT(*) = 1 FROM information_schema.tls_connections
+--source include/wait_condition.inc
+SELECT user FROM information_schema.tls_connections;
+
+--echo # A failed login leaves no trace
+
+--replace_result $MASTER_MYPORT MASTER_PORT $MASTER_MYSOCK MASTER_SOCKET
+--error ER_ACCESS_DENIED_ERROR
+connect (bad,127.0.0.1,u1,wrong,*NO-ONE*,$MASTER_MYPORT,,SSL);
+connection default;
+SELECT user FROM information_schema.tls_connections;
+
+disconnect plain;
+disconnect tls;
+disconnect tls2;
+DROP USER u1@'127.0.0.1', u2@'127.0.0.1';

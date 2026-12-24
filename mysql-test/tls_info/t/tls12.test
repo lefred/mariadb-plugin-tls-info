@@ -1,0 +1,16 @@
+#
+# TLS 1.2
+#
+--source ../include/have_openssl_client.inc
+
+--let $tls_version= TLSv1.2
+--let $tls_groups= P-256
+--let $tls_ciphers= ECDHE-RSA-AES256-GCM-SHA384
+--let $tls_need= Needs TLSv1.2
+--let $tls_query= SELECT tls_version, tls_group, key_exchange_type, is_pqc FROM information_schema.tls_connections WHERE connection_id = CONNECTION_ID(); SHOW STATUS LIKE 'Tls_info_%'
+--source ../include/tls_client.inc
+
+--echo # Static RSA: there is no group at all
+--let $tls_groups=
+--let $tls_ciphers= AES256-GCM-SHA384
+--source ../include/tls_client.inc

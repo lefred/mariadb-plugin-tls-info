@@ -117,7 +117,6 @@ elseif(COMMAND MYSQL_ADD_PLUGIN)
       PLUGIN_VERSION="${PLUGIN_VERSION}"
       PLUGIN_HEX_VERSION=${PLUGIN_HEX_VERSION}
       PLUGIN_LICENSE=${PLUGIN_LICENSE}
-      PLUGIN_MATURITY=${PLUGIN_MATURITY}
       PLUGIN_NAME="${PLUGIN_NAME}"
     )
   endif()
@@ -131,7 +130,9 @@ else()
 endif()
 
 if(TARGET ${PLUGIN_NAME})
-  target_compile_definitions(${PLUGIN_NAME} PRIVATE ${TLS_INFO_DEFINES})
+  target_compile_definitions(${PLUGIN_NAME} PRIVATE
+    ${TLS_INFO_DEFINES}
+    PLUGIN_MATURITY=${PLUGIN_MATURITY})
 
   #
   # Standalone tests of the parts that don't depend on the server:

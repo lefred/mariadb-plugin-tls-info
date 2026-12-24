@@ -42,4 +42,5 @@ jobs:
       allow_partial_release: true
       package_formats: tgz deb rpm
       portable_tgz: true
+      extra_packages_rpm: openssl-devel
       

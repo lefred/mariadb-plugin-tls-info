@@ -14,7 +14,53 @@ permissions:
   contents: write
 
 jobs:
+  bundled:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        mariadb: ["12.3", "13.1", "13.2"]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: MariaDB/server
+          ref: ${{ matrix.mariadb }}
+          path: server
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: server/plugin/tls_info
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bison libncurses-dev libaio-dev libevent-dev liblz4-dev libzstd-dev
+      - name: Build TLS_INFO with MariaDB's bundled wolfSSL
+        run: |
+          cmake -S server -B build -DWITH_SSL=bundled -DPLUGIN_TLS_INFO=DYNAMIC \
+            -DPLUGIN_DUCKDB=NO -DPLUGIN_COLUMNSTORE=NO -DPLUGIN_ROCKSDB=NO -DPLUGIN_MROONGA=NO \
+            -DWITH_UNIT_TESTS=OFF -DWITH_EMBEDDED_SERVER=OFF
+          cmake --build build --target tls_info --parallel 2
+          nm -D build/plugin/tls_info/tls_info.so | grep -w wolfSSL_get_version
+      - name: Package the bundled TLS plugin
+        run: |
+          mkdir packages
+          archive="tls_info-mariadb-${{ matrix.mariadb }}-wolfssl-linux-x86_64.tar.gz"
+          tar -czf "packages/$archive" -C build/plugin/tls_info tls_info.so
+          cd packages
+          sha256sum "$archive" > "$archive.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mariadb-plugin-tls-info-wolfssl-${{ matrix.mariadb }}
+          path: packages/*
+          if-no-files-found: error
+
   build:
+    # The shared release job collects mariadb-plugin-* artifacts from this run.
+    needs: bundled
+    if: ${{ !cancelled() }}
     uses: lefred/mariadb-plugin-ci/.github/workflows/build-plugin-new.yml@v1
     with:
       mariadb_versions: | 

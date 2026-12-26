@@ -56,6 +56,15 @@ The library contains two plugins, to be installed and uninstalled together as
 above: `TLS_CONNECTIONS`, the table, and `TLS_INFO`, which collects the
 information and provides the status variables.
 
+If you install the released packages, pay attention to install the one built with the
+support of the same SSL library (OpenSSL or WolfSS).
+
+See:
+
+```sql
+SHOW GLOBAL VARIABLES LIKE 'version_ssl_library';
+```
+
 ## INFORMATION_SCHEMA.TLS_CONNECTIONS
 
 One row per client connection that uses TLS over TCP. Unencrypted connections,

@@ -47,13 +47,14 @@ jobs:
       - name: Package the bundled TLS plugin
         run: |
           mkdir packages
-          archive="mariadb-plugin-tls-info-${{ matrix.mariadb }}-wolfssl-linux-x86_64.tar.gz"
+          version=$(awk -F'"' '/^set\(PLUGIN_VERSION / {print $2; exit}' server/plugin/tls_info/CMakeLists.txt)
+          archive="mariadb-plugin-tls_info-${{ matrix.mariadb }}-${version:?Missing PLUGIN_VERSION}-wolfssl-linux-x86_64.tar.gz"
           tar -czf "packages/$archive" -C build/plugin/tls_info tls_info.so
           cd packages
           sha256sum "$archive" > "$archive.sha256"
       - uses: actions/upload-artifact@v7
         with:
-          name: mariadb-plugin-tls-info-wolfssl-${{ matrix.mariadb }}
+          name: mariadb-plugin-tls_info-wolfssl-${{ matrix.mariadb }}
           path: packages/*
           if-no-files-found: error
 
@@ -64,6 +65,7 @@ jobs:
     uses: lefred/mariadb-plugin-ci/.github/workflows/build-plugin-new.yml@v1
     with:
       mariadb_versions: | 
+        11.8
         12.3
         13.1
         13.2

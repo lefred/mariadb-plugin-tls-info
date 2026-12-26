@@ -91,6 +91,6 @@ jobs:
         sid 
       allow_partial_release: true
       package_formats: tgz deb rpm
-      portable_tgz: true
+      portable_tgz: false
       extra_packages_rpm: openssl-devel
       

@@ -36,7 +36,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bison libncurses-dev libaio-dev libevent-dev liblz4-dev libzstd-dev
+          sudo apt-get install -y bison libgnutls28-dev libncurses-dev libaio-dev libevent-dev liblz4-dev libzstd-dev
       - name: Build TLS_INFO with MariaDB's bundled wolfSSL
         run: |
           cmake -S server -B build -DWITH_SSL=bundled -DPLUGIN_TLS_INFO=DYNAMIC \

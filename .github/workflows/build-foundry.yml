@@ -14,19 +14,42 @@ permissions:
   contents: write
 
 jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+    steps:
+      - id: resolve
+        # The wolfSSL builds compile inside the server source, which takes its
+        # version from the checkout: use the newest release tag of each series,
+        # as MariaDB bumps a series branch to the next version once it tags one.
+        run: |
+          matrix=$(for s in 11.8 12.3 13.1 13.2; do
+            t=$(git ls-remote --tags --refs https://github.com/MariaDB/server "mariadb-$s.*" |
+                sed 's|.*refs/tags/||' | grep -E "^mariadb-${s//./\\.}\.[0-9]+$" |
+                sort -V | tail -1)
+            test -n "$t" || { echo "::error::no release tag for MariaDB $s"; exit 1; }
+            jq -nc --arg s "$s" --arg v "${t#mariadb-}" '{mariadb: $s, version: $v}'
+          done | jq -sc '{include: .}')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "$matrix"
+
   bundled:
+    needs: versions
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     strategy:
       fail-fast: false
-      matrix:
-        mariadb: ["11.8", "12.3", "13.1", "13.2"]
+      matrix: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    name: bundled (${{ matrix.version }})
     steps:
       - uses: actions/checkout@v5
         with:
           repository: MariaDB/server
-          ref: ${{ matrix.mariadb }}
+          ref: mariadb-${{ matrix.version }}
           path: server
           persist-credentials: false
       - uses: actions/checkout@v5
@@ -48,7 +71,7 @@ jobs:
         run: |
           mkdir packages
           version=$(awk -F'"' '/^set\(PLUGIN_VERSION / {print $2; exit}' server/plugin/tls_info/CMakeLists.txt)
-          archive="mariadb-plugin-tls_info-${{ matrix.mariadb }}-${version:?Missing PLUGIN_VERSION}-wolfssl-linux-x86_64.tar.gz"
+          archive="mariadb-plugin-tls_info-${{ matrix.version }}-${version:?Missing PLUGIN_VERSION}-wolfssl-linux-x86_64.tar.gz"
           root="${archive%.tar.gz}"
           install -Dm755 build/plugin/tls_info/tls_info.so "staging/$root/lib/plugin/tls_info.so"
           tar -czf "packages/$archive" -C staging "$root"

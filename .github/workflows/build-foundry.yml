@@ -49,8 +49,9 @@ jobs:
           mkdir packages
           version=$(awk -F'"' '/^set\(PLUGIN_VERSION / {print $2; exit}' server/plugin/tls_info/CMakeLists.txt)
           archive="mariadb-plugin-tls_info-${{ matrix.mariadb }}-${version:?Missing PLUGIN_VERSION}-wolfssl-linux-x86_64.tar.gz"
-          install -Dm755 build/plugin/tls_info/tls_info.so staging/lib/plugin/tls_info.so
-          tar -czf "packages/$archive" -C staging lib/plugin/tls_info.so
+          root="${archive%.tar.gz}"
+          install -Dm755 build/plugin/tls_info/tls_info.so "staging/$root/lib/plugin/tls_info.so"
+          tar -czf "packages/$archive" -C staging "$root"
           cd packages
           sha256sum "$archive" > "$archive.sha256"
       - uses: actions/upload-artifact@v7

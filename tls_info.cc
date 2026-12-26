@@ -260,7 +260,12 @@ static void track_connection(THD *thd)
     (my_malloc(PSI_NOT_INSTRUMENTED, sizeof(Tls_connection) + user_size +
                host_size + priv_user_size + priv_host_size, MYF(0)));
   if (!buf)
+  {
+    /* A successful COM_CHANGE_USER invalidates the previous identity even
+       when we cannot allocate its replacement. */
+    cache.remove(thd->thread_id);
     return;                             /* not worth failing a login */
+  }
 
   Tls_connection *connection= new (buf) Tls_connection;
   char *str= buf + sizeof(Tls_connection);

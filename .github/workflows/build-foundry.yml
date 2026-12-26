@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mariadb: ["12.3", "13.1", "13.2"]
+        mariadb: ["11.8", "12.3", "13.1", "13.2"]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,7 +47,7 @@ jobs:
       - name: Package the bundled TLS plugin
         run: |
           mkdir packages
-          archive="tls_info-mariadb-${{ matrix.mariadb }}-wolfssl-linux-x86_64.tar.gz"
+          archive="mariadb-plugin-tls-info-${{ matrix.mariadb }}-wolfssl-linux-x86_64.tar.gz"
           tar -czf "packages/$archive" -C build/plugin/tls_info tls_info.so
           cd packages
           sha256sum "$archive" > "$archive.sha256"
